@@ -64,19 +64,16 @@ async function request(query: string, signal?: AbortSignal): Promise<Headline[]>
     const pause = last + GAP_MS * (attempt + 1) - Date.now()
     if (last && pause > 0) await wait(pause, signal)
     last = Date.now()
-    let res: Response
     try {
-      res = await fetch(`${ENDPOINT}?${params}`, {
+      const res = await fetch(`${ENDPOINT}?${params}`, {
         signal: AbortSignal.any([AbortSignal.timeout(30_000), ...(signal ? [signal] : [])]),
       })
+      const body = await res.text()
+      if (res.ok && body.trim() === '') return []
+      if (res.ok && body.trimStart().startsWith('{')) return parseHeadlines(body)
     } catch {
+      // Refused, timed out or unreadable: try again unless the user moved on.
       signal?.throwIfAborted()
-      continue
-    }
-    const body = await res.text()
-    if (res.ok) {
-      if (body.trim() === '') return []
-      if (body.trimStart().startsWith('{')) return parseHeadlines(body)
     }
   }
   throw new Error('The news service is busy or unreachable. Try again in a minute.')

@@ -9,7 +9,7 @@ export interface Settings {
 }
 
 export const DEFAULT_RELAY: string =
-  import.meta.env.VITE_RELAY_URL ?? 'https://emmaus-relay.selvabenz.workers.dev'
+  import.meta.env.VITE_RELAY_URL ?? 'https://emmaus-relay.suvadi.workers.dev'
 
 const DEFAULTS: Settings = { btsKey: '', esvKey: '', relayUrl: '', indiaNews: true }
 

@@ -21,6 +21,18 @@ export class KeyNeeded extends Error {}
 /** Longest silence tolerated before giving up. */
 const IDLE_MS = 120_000
 
+/** Accepts https addresses, and http only on this computer. Returns null if unusable. */
+export function relayBase(address: string): string | null {
+  try {
+    const url = new URL(address)
+    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+    if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) return null
+    return url.href.replace(/\/+$/, '')
+  } catch {
+    return null
+  }
+}
+
 /** Turns raw stream chunks into the JSON payloads of "data:" frames. */
 export function createSseParser(onEvent: (event: StreamEvent) => void) {
   let buffer = ''
@@ -78,6 +90,8 @@ export function ask(options: AskOptions): Promise<string> {
 
 async function send({ key, relayUrl, userId, message, lang, signal, onStatus }: AskOptions) {
   if (!key) throw new KeyNeeded('Add your BT Servant key in Settings to use the finders.')
+  const base = relayBase(relayUrl)
+  if (!base) throw new Error('The relay address in Settings is not valid. It must start with https://')
   const idle = new AbortController()
   let timer = setTimeout(() => idle.abort(), IDLE_MS)
   const touch = () => {
@@ -86,7 +100,7 @@ async function send({ key, relayUrl, userId, message, lang, signal, onStatus }: 
   }
   const combined = signal ? AbortSignal.any([signal, idle.signal]) : idle.signal
   try {
-    const res = await fetch(`${relayUrl.replace(/\/+$/, '')}/api/v1/chat/stream`, {
+    const res = await fetch(`${base}/api/v1/chat/stream`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -113,13 +127,15 @@ async function send({ key, relayUrl, userId, message, lang, signal, onStatus }: 
       else if (event.type === 'error') failure = event.error || 'Unknown error'
     })
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
-    for (;;) {
+    // Stop at the final event; the connection itself may linger or drop afterwards.
+    while (reply === null && failure === null) {
       const { done, value } = await reader.read()
       if (done) break
       touch()
       parser.push(value)
     }
     parser.end()
+    void reader.cancel().catch(() => undefined)
     if (failure) throw new Error(`BT Servant could not finish: ${failure}`)
     if (reply === null) throw new Error('The connection to BT Servant ended early. Try again.')
     const text = (reply as string).trim() || streamed.trim()

@@ -80,7 +80,7 @@ export async function loadChapter(
   if (bible === 'esv') {
     if (!esvKey) throw new EsvKeyNeeded()
     // Memory only: ESV text is never written to disk.
-    return remember(esvChapters, `${book}.${chapter}`, () => fetchEsv(book, chapter, esvKey))
+    return remember(esvChapters, `${esvKey}.${book}.${chapter}`, () => fetchEsv(book, chapter, esvKey))
   }
   const file = await remember(books, `${bible}/${book}`, () =>
     cachedJson<BookFile>(`${BASE}${bible}/${book}.json`),

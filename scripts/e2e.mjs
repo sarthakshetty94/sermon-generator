@@ -139,6 +139,11 @@ const scenarios = {
     await page.getByRole('button', { name: 'Use passage' }).click()
     await page.getByRole('button', { name: 'Find a story' }).click()
     await page.getByText(/Add your BT Servant key/).waitFor()
+    await page.getByRole('button', { name: 'Open Settings' }).click()
+    await page.getByRole('textbox', { name: 'BT Servant key' }).fill('bts')
+    await tab(page, 'Find')
+    await page.getByRole('button', { name: 'Find a story' }).click()
+    await page.getByText('The lamp on the road').waitFor()
     const stored = await page.evaluate(async () => {
       const db = await new Promise((r) => { const q = indexedDB.open('emmaus'); q.onsuccess = () => r(q.result) })
       const rows = await new Promise((r) => { const q = db.transaction('sermons').objectStore('sermons').getAll(); q.onsuccess = () => r(q.result) })
@@ -147,6 +152,22 @@ const scenarios = {
     assert.ok(stored.includes('"esv') && !stored.includes('simulated verse'), 'ESV text must not be stored')
     assert.deepEqual(errors, [])
     await context.close()
+  },
+  async twoTabs() {
+    const { page: a, context } = await open('tabs')
+    await verse(a, 1).waitFor()
+    await tab(a, 'Sermon')
+    await a.locator('#notes').fill('one')
+    await a.waitForTimeout(300)
+    const b = await context.newPage()
+    await b.goto(URL_)
+    await tab(b, 'Sermon')
+    await b.locator('#notes').fill(Array(80).fill('A long paragraph that wraps over several lines on a phone.').join('\n'))
+    await a.waitForFunction(() => document.querySelector('#notes').value.length > 1000)
+    await a.locator('#title').fill('Title from A')
+    await b.waitForFunction(() => document.querySelector('#title').value === 'Title from A')
+    assert.ok((await b.locator('#notes').inputValue()).length > 1000, 'notes from the other tab must survive')
+    assert.ok(await b.evaluate(() => { const t = document.querySelector('#notes'); return t.scrollHeight <= t.clientHeight }), 'long notes must not be cut off')
   },
   async offline() {
     const { page, context } = await open('offline', { sw: 'allow' })

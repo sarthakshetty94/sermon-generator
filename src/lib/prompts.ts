@@ -106,6 +106,11 @@ function escapeNewlines(raw: string): string {
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '')
 
+/** A reply that was meant to be JSON but is broken; showing it raw would help nobody. */
+function refuseBrokenJson(reply: string) {
+  if (/\{\s*"\w+"\s*:/.test(reply)) throw new Error('BT Servant’s reply could not be read. Try again.')
+}
+
 function plain(reply: string): Pick<Finding, 'title' | 'meta' | 'body' | 'connection'> {
   const text = reply.replace(/```\w*/g, '').trim()
   const first = text.split('\n')[0].replace(/[#*_]/g, '').trim()
@@ -122,10 +127,13 @@ export function parseStory(reply: string, kind: 'story' | 'missionary'): Finding
   const id = crypto.randomUUID()
   const j = extractJson(reply)
   const body = str(j?.story)
-  if (!j || !body) return { id, kind, ...plain(reply) }
+  if (!body) {
+    refuseBrokenJson(reply)
+    return { id, kind, ...plain(reply) }
+  }
   const meta =
-    kind === 'story' ? str(j.type) : [j.who, j.where, j.when].map(str).filter(Boolean).join(' · ')
-  return { id, kind, title: str(j.title), meta, body, connection: str(j.connection) }
+    kind === 'story' ? str(j?.type) : [j?.who, j?.where, j?.when].map(str).filter(Boolean).join(' · ')
+  return { id, kind, title: str(j?.title), meta, body, connection: str(j?.connection) }
 }
 
 export function parseThemes(reply: string): string[] {
@@ -160,7 +168,10 @@ export function parseNews(reply: string, headlines: Headline[]): Finding[] | nul
 
 export function parseOutline(reply: string): { title: string; text: string } {
   const j = extractJson(reply)
-  if (!j || !Array.isArray(j.points)) return { title: '', text: plain(reply).body }
+  if (!Array.isArray(j?.points)) {
+    refuseBrokenJson(reply)
+    return { title: '', text: plain(reply).body }
+  }
   const points = (j.points as Record<string, unknown>[]).map((p, i) =>
     [
       `${i + 1}. ${str(p.heading)}${str(p.verses) ? ` (${str(p.verses)})` : ''}`,

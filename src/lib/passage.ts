@@ -24,18 +24,14 @@ export const passageText = (verses: Verse[]) =>
 export interface Range {
   from: number
   to: number
+  /** True while only the first verse has been tapped, so the next tap extends it. */
+  open: boolean
 }
 
 /** Tap a verse to start, tap another to extend, tap once more to start again. */
 export function tapVerse(current: Range | null, verse: Verse): Range | null {
-  if (!current) return { from: verse.first, to: verse.last }
-  const single = current.from === verse.first && current.to === verse.last
-  if (single) return null
-  const isOneVerse = current.from === current.to
-  const inside = verse.first >= current.from && verse.last <= current.to
-  if (inside || !isOneVerse) {
-    // A finished range: the next tap starts over.
-    return { from: verse.first, to: verse.last }
-  }
-  return { from: Math.min(current.from, verse.first), to: Math.max(current.to, verse.last) }
+  const start = { from: verse.first, to: verse.last, open: true }
+  if (!current?.open) return start
+  if (current.from === verse.first && current.to === verse.last) return null
+  return { from: Math.min(current.from, verse.first), to: Math.max(current.to, verse.last), open: false }
 }

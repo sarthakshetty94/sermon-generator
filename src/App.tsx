@@ -24,6 +24,8 @@ export function App() {
   const [settings, setSettings] = useState(loadSettings)
   const [place, setPlace] = useState(loadPlace)
   const [sermon, setSermon] = useState<Sermon | null>(null)
+  const latest = useRef<Sermon | null>(null)
+  const [unsaved, setUnsaved] = useState(false)
   const [saved, setSaved] = useState<Sermon[]>([])
   const [toast, setToast] = useState('')
   const toastTimer = useRef(0)
@@ -52,22 +54,44 @@ export function App() {
     listSermons().then(setSaved, () => undefined)
   }, [load])
 
-  const saveFailed = useRef(false)
+  // Other tabs and the installed app share the same storage, so pick up newer copies.
+  const channel = useRef<BroadcastChannel | null>(null)
+  useEffect(() => {
+    const refresh = () =>
+      listSermons().then((list) => {
+        setSaved(list)
+        const newer = list.find((s) => s.id === latest.current?.id && s.updated > latest.current.updated)
+        if (newer) {
+          latest.current = newer
+          setSermon(newer)
+        }
+      }, () => undefined)
+    const visible = () => document.visibilityState === 'visible' && void refresh()
+    const bc = new BroadcastChannel('emmaus')
+    channel.current = bc
+    bc.onmessage = () => void refresh()
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      bc.close()
+      channel.current = null
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [])
+  useEffect(() => saveSettings(settings), [settings])
+
   const persist = useCallback(
     (s: Sermon) => {
       saveCurrentId(s.id)
       saveSermon(s).then(
         () => {
-          saveFailed.current = false
+          setUnsaved(false)
+          channel.current?.postMessage('saved')
         },
-        () => {
-          if (!saveFailed.current) notify('This sermon could not be saved on this device')
-          saveFailed.current = true
-        },
+        () => setUnsaved(true),
       )
       setSaved((list) => [s, ...list.filter((x) => x.id !== s.id)])
     },
-    [notify],
+    [],
   )
 
   const change = (id: string, edit: (s: Sermon) => Sermon) => {
@@ -78,7 +102,6 @@ export function App() {
     setSermon(next)
     persist(next)
   }
-  const latest = useRef<Sermon | null>(null)
   useEffect(() => {
     latest.current = sermon
   }, [sermon])
@@ -105,7 +128,7 @@ export function App() {
       const fresh = newSermon(passage)
       setSermon(fresh)
       persist(fresh)
-      notify('Started a new sermon. The last one is saved.')
+      notify(unsaved ? 'Started a new sermon. The last one could not be saved, so copy it before you close the app.' : 'Started a new sermon. The last one is saved.')
     }
     show('find')
   }
@@ -170,11 +193,11 @@ export function App() {
           )}
         </div>
         <div hidden={tab !== 'sermon'}>
-          <SermonSheet key={sermon.id} sermon={sermon} saved={saved} bibles={bibles} settings={settings} notify={notify} onChange={change}
+          <SermonSheet key={sermon.id} sermon={sermon} saved={saved} bibles={bibles} settings={settings} unsaved={unsaved} notify={notify} onChange={change}
             onNew={() => open(newSermon())} onOpen={open} onSettings={toSettings} onRead={() => show('read')}
             onDelete={(s) => void deleteSermon(s.id).then(() => setSaved((list) => list.filter((x) => x.id !== s.id)))} />
         </div>
-        {tab === 'settings' && <SettingsPage settings={settings} onChange={(s) => { setSettings(s); saveSettings(s) }} />}
+        {tab === 'settings' && <SettingsPage settings={settings} onChange={(c) => setSettings((s) => ({ ...s, ...c }))} />}
       </main>
 
       <div aria-live="polite" className="no-print pointer-events-none fixed inset-x-0 bottom-28 z-40 flex justify-center px-4">

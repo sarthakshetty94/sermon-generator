@@ -1,23 +1,51 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ESV_COPYRIGHT } from '../lib/bible'
+import { relayBase } from '../lib/btservant'
 import { DEFAULT_RELAY, type Settings } from '../lib/store'
+
+/** Typing stays local; the value is passed on after a short pause, on blur, or on leaving. */
+function useSettled(value: string, onChange: (v: string) => void) {
+  const [text, setText] = useState(value)
+  const pending = useRef<string | null>(null)
+  const timer = useRef(0)
+  const send = useRef(onChange)
+  useEffect(() => {
+    send.current = onChange
+  })
+  const flush = () => {
+    clearTimeout(timer.current)
+    if (pending.current !== null) send.current(pending.current)
+    pending.current = null
+  }
+  useEffect(() => flush, [])
+  const type = (raw: string) => {
+    const v = raw.trim()
+    setText(v)
+    pending.current = v
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(flush, 800)
+  }
+  return { text, type, flush }
+}
 
 function KeyField({ id, label, value, onChange, children }: { id: string; label: string; value: string; onChange: (v: string) => void; children: React.ReactNode }) {
   const [show, setShow] = useState(false)
+  const { text, type, flush } = useSettled(value, onChange)
   return (
     <div className="card p-5">
       <label className="text-lg font-semibold" htmlFor={id}>{label}</label>
       <div className="mt-1 text-soft">{children}</div>
       <div className="mt-3 flex gap-2">
-        <input id={id} className="field" type={show ? 'text' : 'password'} autoComplete="off" autoCapitalize="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value.trim())} placeholder="Paste your key" />
+        <input id={id} className="field" type={show ? 'text' : 'password'} autoComplete="off" autoCapitalize="off" spellCheck={false} value={text} onBlur={flush} onChange={(e) => type(e.target.value)} placeholder="Paste your key" />
         <button className="btn-quiet shrink-0" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>
       </div>
     </div>
   )
 }
 
-export function SettingsPage({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
-  const set = (change: Partial<Settings>) => onChange({ ...settings, ...change })
+export function SettingsPage({ settings, onChange }: { settings: Settings; onChange: (change: Partial<Settings>) => void }) {
+  const set = onChange
+  const relay = useSettled(settings.relayUrl, (relayUrl) => set({ relayUrl }))
   return (
     <div className="mx-auto max-w-2xl space-y-4 px-4 pt-6 pb-28">
       <h1 className="font-serif text-3xl font-semibold">Settings</h1>
@@ -38,7 +66,8 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
       <details className="card p-5">
         <summary className="cursor-pointer font-semibold">Relay address</summary>
         <label className="mt-2 block text-soft" htmlFor="relay">Leave empty to use the standard relay. Your BT Servant key passes through this address, so change it only to a relay you trust.</label>
-        <input id="relay" className="field mt-3" type="url" placeholder={DEFAULT_RELAY} value={settings.relayUrl} onChange={(e) => set({ relayUrl: e.target.value.trim() })} />
+        <input id="relay" className="field mt-3" type="url" placeholder={DEFAULT_RELAY} value={relay.text} onBlur={relay.flush} onChange={(e) => relay.type(e.target.value)} aria-describedby="relay-error" />
+        <p id="relay-error" className="mt-2 text-warn" role="status">{settings.relayUrl && !relayBase(settings.relayUrl) && 'This address is not valid. It must start with https://'}</p>
       </details>
       <section className="pt-6">
         <h2 className="font-serif text-2xl font-semibold">About Emmaus</h2>

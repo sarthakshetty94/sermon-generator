@@ -18,12 +18,13 @@ interface CardState {
   busy: boolean
   status: string
   error: string
-  needsKey: boolean
+  /** The BT Servant key that was missing or refused, if that was the problem. */
+  badKey: string | null
   /** Themes to search by hand when the news service fails. */
   search: string
   results: Finding[]
 }
-const EMPTY: CardState = { busy: false, status: '', error: '', needsKey: false, search: '', results: [] }
+const EMPTY: CardState = { busy: false, status: '', error: '', badKey: null, search: '', results: [] }
 
 interface Props {
   passage: Passage
@@ -55,7 +56,7 @@ export function Finders({ passage, bible, settings, added, onToggle, onSettings,
     const patch = (p: Partial<CardState>) => {
       if (!signal.aborted) setCards((c) => ({ ...c, [kind]: { ...c[kind], ...p } }))
     }
-    patch({ busy: true, status: 'Waiting for BT Servant…', error: '', needsKey: false, search: '' })
+    patch({ busy: true, status: 'Waiting for BT Servant…', error: '', badKey: null, search: '' })
     const p: PromptPassage = { reference: englishReference(passage), text: passageText(verses), lang: bible.lang }
     const send = (message: string) =>
       ask({
@@ -83,7 +84,7 @@ export function Finders({ passage, bible, settings, added, onToggle, onSettings,
       seen.current[kind].push(...results.map((r) => r.title).filter(Boolean))
       patch({ busy: false, status: '', search: '', results })
     } catch (e) {
-      patch({ busy: false, status: '', error: (e as Error).message, needsKey: e instanceof KeyNeeded })
+      patch({ busy: false, status: '', error: (e as Error).message, badKey: e instanceof KeyNeeded ? settings.btsKey : null })
     }
   }
 
@@ -92,7 +93,10 @@ export function Finders({ passage, bible, settings, added, onToggle, onSettings,
       <section>
         <h1 className="font-serif text-3xl leading-tight font-semibold" lang={bible.lang}>{reference(passage, bible)}</h1>
         {chapter.error ? (
-          <p className="mt-3 text-warn" role="alert">{chapter.error}</p>
+          <div className="mt-3" role="alert">
+            <p className="text-warn">{chapter.error}</p>
+            <button className="btn-quiet mt-2" onClick={chapter.needsKey ? onSettings : chapter.retry}>{chapter.needsKey ? 'Open Settings' : 'Try again'}</button>
+          </div>
         ) : (
           <p className="scripture mt-2 line-clamp-3 font-serif text-soft" lang={bible.lang}>{verses?.map((v) => v.text).join(' ')}</p>
         )}
@@ -101,6 +105,9 @@ export function Finders({ passage, bible, settings, added, onToggle, onSettings,
       <div className="mt-4 space-y-4">
         {CARDS.map((card) => {
           const s = cards[card.kind]
+          const needsKey = s.badKey === settings.btsKey
+          // Once the key has been changed, the old complaint no longer applies.
+          const error = s.badKey !== null && !needsKey ? '' : s.error
           return (
             <section key={card.kind} className="card p-5" aria-label={card.title} aria-busy={s.busy}>
               <h2 className="text-lg font-semibold">{card.title}</h2>
@@ -124,9 +131,9 @@ export function Finders({ passage, bible, settings, added, onToggle, onSettings,
                   <span className="lamp-pulse size-3 shrink-0 rounded-full bg-lamp" /> {s.status}
                 </p>
               )}
-              {s.error && (
+              {error && (
                 <div className="mt-4" role="alert">
-                  <p className="text-warn">{s.error}</p>
+                  <p className="text-warn">{error}</p>
                   {s.search && (
                     <a className="btn -ml-5 underline underline-offset-2" target="_blank" rel="noreferrer" href={`https://news.google.com/search?q=${encodeURIComponent(s.search + ' when:14d')}`}>
                       Search Google News for these themes
@@ -135,8 +142,8 @@ export function Finders({ passage, bible, settings, added, onToggle, onSettings,
                 </div>
               )}
               {!s.busy && (
-                <button className={`${s.results.length ? 'btn-quiet' : 'btn-main'} mt-4`} disabled={!verses} onClick={() => (s.needsKey ? onSettings() : void find(card.kind))}>
-                  {s.needsKey ? 'Open Settings' : s.error ? 'Try again' : s.results.length ? 'Find another' : card.action}
+                <button className={`${s.results.length ? 'btn-quiet' : 'btn-main'} mt-4`} disabled={!verses} onClick={() => (needsKey ? onSettings() : void find(card.kind))}>
+                  {needsKey ? 'Open Settings' : error ? 'Try again' : s.results.length ? 'Find another' : card.action}
                 </button>
               )}
             </section>

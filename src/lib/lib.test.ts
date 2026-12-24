@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { esvQuery, splitEsv } from './bible'
-import { ask, createSseParser, KeyNeeded } from './btservant'
-import { newsQuery, parseHeadlines } from './news'
+import { ask, createSseParser, KeyNeeded, relayBase } from './btservant'
+import { findHeadlines, newsQuery, parseHeadlines } from './news'
 import { englishReference, tapVerse, versesOf } from './passage'
 import { extractJson, parseNews, parseOutline, parseStory, parseThemes } from './prompts'
 import { parseUsfm } from './usfm.js'
@@ -20,6 +20,10 @@ describe('parseUsfm', () => {
       [2, 2, 'one two Selah'],
     ])
   })
+  it('drops the bracketed cross-references of the Hindi IRV', () => {
+    const b = parseUsfm('\\id GEN\n\\c 1\n\\v 1 सृष्टि की। \\bdit (इब्रा. 1:10)\\bdit*\n\\v 2 \\bdit अ\\bdit* ब “क।” \\it (मत्ती 8:21, लूका 9:61) \\it*')
+    expect(b.chapters[0]).toEqual([[1, 1, 'सृष्टि की।'], [2, 2, 'अ ब “क।”']])
+  })
   it('handles bridges and clamps impossible ones', () => {
     const b = parseUsfm('\\id REV\n\\c 1\n\\v 17-18 a\n\\c 2\n\\v 1-9 b\n\\v 2 c')
     expect(b.chapters).toEqual([[[17, 18, 'a']], [[1, 1, 'b'], [2, 2, 'c']]])
@@ -30,11 +34,13 @@ describe('passages', () => {
   const v = (first: number, last = first) => ({ first, last, text: '' })
   it('selects by tapping', () => {
     const one = tapVerse(null, v(13))
-    expect(one).toEqual({ from: 13, to: 13 })
-    expect(tapVerse(one, v(35))).toEqual({ from: 13, to: 35 })
-    expect(tapVerse(one, v(3))).toEqual({ from: 3, to: 13 })
-    expect(tapVerse({ from: 13, to: 35 }, v(20))).toEqual({ from: 20, to: 20 })
+    expect(one).toEqual({ from: 13, to: 13, open: true })
+    const both = tapVerse(one, v(35))
+    expect(both).toEqual({ from: 13, to: 35, open: false })
+    expect(tapVerse(one, v(3))).toMatchObject({ from: 3, to: 13 })
+    expect(tapVerse(both, v(20))).toEqual({ from: 20, to: 20, open: true })
     expect(tapVerse(one, v(13))).toBeNull()
+    expect(tapVerse(tapVerse(null, v(68, 79)), v(80))).toMatchObject({ from: 68, to: 80 })
   })
   it('includes bridged verses that overlap the range', () => {
     const p = { bible: 'x', book: 'LUK', chapter: 1, from: 70, to: 80 }
@@ -79,6 +85,20 @@ describe('BT Servant stream', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://r/api/v1/chat/stream')
     vi.unstubAllGlobals()
   })
+  it('returns the answer without waiting for the connection to close', async () => {
+    const body = new ReadableStream({
+      start: (c) => c.enqueue(new TextEncoder().encode('data: {"type":"complete","response":{"responses":["x"]}}\n\n')),
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)))
+    await expect(ask(base)).resolves.toBe('x')
+    vi.unstubAllGlobals()
+  })
+  it('only sends the key to a proper address', async () => {
+    expect(relayBase('https://r.dev/')).toBe('https://r.dev')
+    expect(relayBase('http://localhost:8787')).toBe('http://localhost:8787')
+    expect(relayBase('http://r.dev')).toBeNull()
+    await expect(ask({ ...base, relayUrl: 'r.dev' })).rejects.toThrow(/not valid/)
+  })
   it('reports a stream that stops early', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('data: {"type":"progress","text":"a"}\n\n')))
     await expect(ask(base)).rejects.toThrow(/ended early/)
@@ -92,6 +112,11 @@ describe('replies', () => {
   })
   it('falls back to plain text', () => {
     expect(parseStory('**The Well**\n\nA man dug.', 'story')).toMatchObject({ title: 'The Well', body: 'A man dug.' })
+  })
+  it('refuses broken JSON instead of showing it', () => {
+    const broken = '{"title":"X","story":"He said "come" and left"}'
+    expect(() => parseStory(broken, 'story')).toThrow(/could not be read/)
+    expect(() => parseOutline('{"title":"X","points":[{')).toThrow(/could not be read/)
   })
   it('builds missionary details', () => {
     const f = parseStory('{"title":"T","who":"Amy Carmichael","where":"Dohnavur","when":1901,"story":"S","connection":"C"}', 'missionary')
@@ -116,6 +141,21 @@ describe('news', () => {
       '(forgiveness OR "flood relief" OR "a b c d") sourcelang:english sourcecountry:india',
     )
     expect(newsQuery(['hope'], false)).toBe('hope sourcelang:english')
+  })
+  it('retries refused and unreadable answers', async () => {
+    vi.useFakeTimers()
+    const ok = '{"articles":[{"url":"https://a.in/1","title":"T"}]}'
+    const mock = vi.fn()
+      .mockRejectedValueOnce(new TypeError('blocked'))
+      .mockResolvedValueOnce(new Response('{"articles":[{"title":"\\q'))
+      .mockResolvedValueOnce(new Response(ok))
+    vi.stubGlobal('fetch', mock)
+    const found = findHeadlines(['hope'], false)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await found).toHaveLength(1)
+    expect(mock).toHaveBeenCalledTimes(3)
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
   it('maps, cleans and de-duplicates articles', () => {
     const body = '{"articles":[{"url":"https://a.in/1","title":"Town forgives , rebuilds","seendate":"20261220T101500Z","domain":"a.in"},{"url":"https://b.in/1","title":"Town forgives, rebuilds","domain":"b.in"},{"url":"javascript:x","title":"Bad"}]}'

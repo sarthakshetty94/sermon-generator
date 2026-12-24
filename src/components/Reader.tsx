@@ -62,7 +62,7 @@ export function Reader({ bibles, place, esvKey, onPlace, onUse, onSettings }: Pr
           <>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <p className="text-soft">Tap the first verse, then the last.</p>
-              <button className="btn-quiet" onClick={() => setRange({ from: verses[0].first, to: verses[verses.length - 1].last })}>Whole chapter</button>
+              <button className="btn-quiet" onClick={() => setRange({ from: verses[0].first, to: verses[verses.length - 1].last, open: false })}>Whole chapter</button>
             </div>
             <div className="scripture font-serif text-xl" lang={bible.lang}>
               {verses.map((v) => {
@@ -87,7 +87,7 @@ export function Reader({ bibles, place, esvKey, onPlace, onUse, onSettings }: Pr
           <div className="mx-auto flex max-w-2xl items-center gap-2 rounded-full bg-dusk p-2 pl-5 text-on-dusk shadow-lg">
             <span className="min-w-0 flex-1 truncate font-semibold" lang={bible.lang}>{reference({ ...place, book: book.id, ...range }, bible)}</span>
             <button className="btn px-3" aria-label="Clear selection" onClick={() => setRange(null)}><Icon name="close" size={20} /></button>
-            <button className="btn-lamp shrink-0" onClick={() => onUse({ bible: bible.id, book: book.id, chapter: place.chapter, ...range })}>Use passage</button>
+            <button className="btn-lamp shrink-0" onClick={() => onUse({ bible: bible.id, book: book.id, chapter: place.chapter, from: range.from, to: range.to })}>Use passage</button>
           </div>
         </div>
       )}

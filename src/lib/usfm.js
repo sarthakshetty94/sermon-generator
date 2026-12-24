@@ -9,6 +9,8 @@ function stripInline(text) {
     text
       // notes and cross-references, content and all
       .replace(/\\(f|fe|ef|x|ex)\s[\s\S]*?\\\1\*/g, '')
+      // IRV Hindi sets its cross-references as bracketed bold-italic text
+      .replace(/\s*\\bdit\s+[([][^\\]*\\bdit\*/g, '')
       // figures and alternate / published numbers
       .replace(/\\(fig|ca|va|vp|rq|pro)\s[\s\S]*?\\\1\*/g, '')
       // milestones, e.g. \zaln-s |x-strong="..."\*  \zaln-e\*  \ts\*
@@ -22,6 +24,8 @@ function clean(text) {
   return text
     .replace(/\\\+?[a-z]+\d*\*/g, '') // closing character styles
     .replace(/\\\+?[a-z]+\d*(\s|$)/g, '') // opening character styles
+    // the same references where the source left the marker out; never part of a verse
+    .replace(/\s*\([^()]*\d+:\d+[^()]*\)/g, '')
     .replace(/\/\//g, ' ')
     .replace(/~/g, '\u00a0')
     .replace(/[ \t\r\n]+/g, ' ')
