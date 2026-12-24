@@ -1,0 +1,94 @@
+@import 'tailwindcss';
+
+@theme inline {
+  --font-sans: 'Figtree Variable', 'Noto Serif Tamil Variable', 'Noto Serif Malayalam Variable', 'Noto Serif Devanagari Variable', system-ui, sans-serif;
+  --font-serif: 'Literata Variable', 'Noto Serif Tamil Variable', 'Noto Serif Malayalam Variable', 'Noto Serif Devanagari Variable', Georgia, serif;
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-dusk: var(--dusk);
+  --color-on-dusk: var(--on-dusk);
+  --color-lamp: var(--lamp);
+  --color-glow: var(--glow);
+  --color-link: var(--link);
+  --color-warn: var(--warn);
+}
+
+:root {
+  color-scheme: light dark;
+  --page: #f1f4f6;
+  --card: #ffffff;
+  --ink: #17232e;
+  --soft: #54646f;
+  --line: #d3dce1;
+  --dusk: #1c2b3a;
+  --on-dusk: #f4f7f9;
+  --lamp: #f2b04c;
+  --glow: #fce9c6;
+  --link: #1f5f85;
+  --warn: #a13a24;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #101922;
+    --card: #18242f;
+    --ink: #e8eef2;
+    --soft: #9fb0bb;
+    --line: #2c3c49;
+    --dusk: #223546;
+    --glow: #4a3a1c;
+    --link: #8cc4e6;
+    --warn: #f0957f;
+  }
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { background: var(--page); color: var(--ink); font-family: var(--font-sans); }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.5; }
+  :focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
+  a { color: var(--link); }
+}
+
+@layer components {
+  .btn, .btn-main, .btn-lamp, .btn-quiet { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-[0.95rem] font-semibold; }
+  .btn-main { @apply bg-dusk text-on-dusk; }
+  .btn-lamp { @apply bg-lamp text-[#17232e]; }
+  .btn-quiet { @apply border border-line bg-card text-ink; }
+  .field { @apply min-h-11 w-full rounded-xl border border-line bg-card px-3 py-2 text-base text-ink; }
+  .card { @apply rounded-2xl border border-line bg-card; }
+}
+
+/* Indic scripts need more room between lines. */
+:is(:lang(ta), :lang(ml), :lang(hi)).scripture { line-height: 2; }
+.scripture { line-height: 1.8; }
+
+dialog.sheet {
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 40rem;
+  height: min(85dvh, 44rem);
+  max-height: none;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: var(--page);
+  color: var(--ink);
+}
+dialog.sheet::backdrop { background: rgb(10 18 26 / 0.55); }
+@media (min-width: 48rem) { dialog.sheet { margin: auto; border-radius: 1.25rem; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .lamp-pulse { animation: lamp 1.6s ease-in-out infinite; }
+  @keyframes lamp { 50% { opacity: 0.35; } }
+  dialog.sheet[open] { animation: rise 0.2s ease-out; }
+  @keyframes rise { from { transform: translateY(2rem); opacity: 0; } }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; color: #000; }
+  .card { border: 0; padding: 0; }
+}

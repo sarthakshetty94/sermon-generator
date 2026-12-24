@@ -1,0 +1,10 @@
+name = "emmaus-relay"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Request logs could expose usage patterns; the relay keeps none.
+[observability]
+enabled = false
+
+[vars]
+ALLOWED_ORIGINS = "https://selvabenz.github.io,http://localhost:5173,http://localhost:4173"
